@@ -1,12 +1,12 @@
 import { api } from './api.js';
 import { ws } from './websocket.js';
-import { initRobots } from './robots.js';
-import { initRoutes } from './routes.js';
-import { initButtons } from './buttons.js';
-import { initBindings } from './bindings.js';
-import { initLogs } from './logs.js';
+import { initRobots, refreshRobots } from './robots.js';
+import { initRoutes, refreshRoutes } from './routes.js';
+import { initButtons, refreshButtons } from './buttons.js';
+import { initBindings, refreshBindings } from './bindings.js';
+import { initLogs, refreshLogs } from './logs.js';
 import { initMonitor } from './monitor.js';
-import { initWifi } from './wifi.js';
+import { initWifi, refreshWifi } from './wifi.js';
 
 const TAB_LABELS = {
     robots: '機器人',
@@ -18,7 +18,22 @@ const TAB_LABELS = {
     wifi: 'WiFi 設定',
 };
 
+// On a real tab change, reload that tab's latest data so newly-saved data
+// (e.g. a route template just created on the 路線 tab) shows up without a full
+// page refresh. monitor is intentionally excluded — it drives camera/heatmap
+// setInterval timers and live WS updates, so re-rendering would leak timers and
+// break active streams.
+const TAB_REFRESH = {
+    robots: refreshRobots,
+    routes: refreshRoutes,
+    buttons: refreshButtons,
+    bindings: refreshBindings,
+    logs: refreshLogs,
+    wifi: refreshWifi,
+};
+
 function switchTab(tabId) {
+    const current = document.querySelector('.tab.active')?.dataset.tab;
     document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
     document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
     const tab = document.querySelector(`.tab[data-tab="${tabId}"]`);
@@ -28,6 +43,9 @@ function switchTab(tabId) {
     document.querySelectorAll('.fab-item').forEach(item => {
         item.classList.toggle('active', item.dataset.tab === tabId);
     });
+    // On a genuine tab change, reload that tab's data. Skip re-clicking the
+    // already-active tab so in-progress edits aren't discarded. No-op for monitor.
+    if (tabId !== current) TAB_REFRESH[tabId]?.().catch(() => {});
 }
 
 // Desktop tabs

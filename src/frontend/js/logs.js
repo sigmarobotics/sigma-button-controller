@@ -22,6 +22,9 @@ export async function initLogs(ws) {
     await renderLogs();
 }
 
+// Re-read from DB when the tab is shown (see switchTab in app.js)
+export async function refreshLogs() { await renderLogs(); }
+
 async function renderLogs(page=1) {
     const data = await api.getLogs(page);
     let notifyConfig = { bot_token: '', chat_id: '', enabled: false };

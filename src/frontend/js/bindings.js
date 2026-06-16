@@ -12,6 +12,9 @@ const ACTIONS = [
 
 export async function initBindings() { await renderBindings(); }
 
+// Re-read from DB when the tab is shown (see switchTab in app.js)
+export async function refreshBindings() { await renderBindings(); }
+
 async function renderBindings() {
     container.innerHTML = `<div class="card"><div class="card-header"><h2>動作設定</h2></div><p style="color:var(--text-muted)">載入中...</p></div>`;
     const [buttons, robots] = await Promise.all([api.listButtons(), api.listRobots()]);

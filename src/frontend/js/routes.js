@@ -36,6 +36,9 @@ export async function initRoutes(ws) {
     await renderAll();
 }
 
+// Re-read from DB when the tab is shown (see switchTab in app.js)
+export async function refreshRoutes() { await renderAll(); }
+
 // ── Helpers ──────────────────────────────────────────────────────────
 
 function fmtTime(iso) {

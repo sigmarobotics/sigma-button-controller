@@ -7,6 +7,9 @@ export async function initWifi() {
     await renderWifi();
 }
 
+// Re-read from DB when the tab is shown (see switchTab in app.js)
+export async function refreshWifi() { await renderWifi(); }
+
 async function renderWifi() {
     container.innerHTML = `<div class="card"><div class="card-header"><h2>WiFi 狀態</h2></div><p class="hint">載入中...</p></div>`;
     const status = await api.getWifiStatus().catch(() => ({

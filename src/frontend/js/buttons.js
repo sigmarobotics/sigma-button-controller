@@ -10,6 +10,9 @@ export async function initButtons(ws) {
     await renderButtons();
 }
 
+// Re-read from DB when the tab is shown (see switchTab in app.js)
+export async function refreshButtons() { await renderButtons(); }
+
 function onActivity(data) {
     const ieee = data.ieee_addr;
     const row = container.querySelector(`tr[data-ieee="${ieee}"]`);
