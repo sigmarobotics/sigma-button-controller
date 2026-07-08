@@ -1,4 +1,6 @@
-kachaka-sdk-toolkit
+# >=0.7 drops the toolkit's forced mcp->starlette dependency (this app only
+# uses kachaka_core); <0.8 keeps rebuilds off future breaking majors
+kachaka-sdk-toolkit>=0.6.1,<0.8
 fastapi
 uvicorn[standard]
 aiosqlite
