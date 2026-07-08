@@ -178,3 +178,54 @@ async def test_get_active_runs(setup):
     active = svc.get_active_runs()
     assert "run-5" in active
     assert active["run-5"]["robot_id"] == "r1"
+
+
+@pytest.mark.asyncio
+async def test_move_failure_skips_wait_and_logs_honestly(setup):
+    """A failed move must not masquerade as an arrival (2026-07-07 audit).
+
+    Strategy stays continue-to-next-stop, but the failed stop must:
+    skip the confirm wait, log move_failed (not timed_out), and notify
+    with move-failure wording instead of confirm-timeout wording.
+    """
+    svc, executor, ws, dispatcher, notifier, db = setup
+
+    async def failing_execute(robot_id, action, params):
+        executor.calls.append((robot_id, action, params))
+        if action == "move_shelf" and params.get("location") == "A":
+            return {"ok": False, "error": "TIMEOUT", "action": action}
+        return {"ok": True, "action": action}
+
+    executor.execute = failing_execute
+
+    stops = [{"name": "A"}, {"name": "B"}]
+    await _insert_run(db, "run-mf", stops, default_timeout=1)
+    await svc.start_run("run-mf", "r1")
+    await asyncio.sleep(3.0)
+
+    # Strategy unchanged: both stops attempted, run completes
+    actions = [c[1] for c in executor.calls]
+    assert actions.count("move_shelf") == 2
+    async with db.execute("SELECT status FROM route_runs WHERE id = 'run-mf'") as c:
+        assert (await c.fetchone())[0] == "completed"
+
+    # Stop A: move_failed, no fake timed_out, never confirmed.
+    # Stop B: normal flow (waited, timed out without confirm).
+    async with db.execute(
+        "SELECT stop_index, move_failed, timed_out, confirmed_at "
+        "FROM route_stop_logs WHERE run_id = 'run-mf' ORDER BY stop_index"
+    ) as c:
+        rows = await c.fetchall()
+    assert len(rows) == 2
+    assert rows[0][1] == 1 and rows[0][2] == 0 and rows[0][3] is None
+    assert rows[1][1] == 0 and rows[1][2] == 1
+
+    # No confirm-wait at the failed stop A; B waits normally
+    waited_idx = {d["stop_index"] for (e, d) in ws.events if e == "route:waiting"}
+    assert 0 not in waited_idx
+    assert 1 in waited_idx
+
+    # Notification wording distinguishes move failure from confirm timeout
+    assert any("FAILED" in m and "(A)" in m for m in notifier.messages)
+    assert not any("timed out" in m and "(A)" in m for m in notifier.messages)
+    assert any("timed out" in m and "(B)" in m for m in notifier.messages)

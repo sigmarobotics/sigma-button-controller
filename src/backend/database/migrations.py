@@ -111,6 +111,11 @@ MIGRATIONS = [
     """
     ALTER TABLE route_runs ADD COLUMN execution_mode TEXT DEFAULT 'online';
     """,
+    # V7: Honest stop logs — flag stops the robot never reached
+    # (arrived_at then records when the failed move ended, not an arrival)
+    """
+    ALTER TABLE route_stop_logs ADD COLUMN move_failed BOOLEAN NOT NULL DEFAULT 0;
+    """,
 ]
 
 

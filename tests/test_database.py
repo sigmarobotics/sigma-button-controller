@@ -105,7 +105,21 @@ async def test_v4_route_runs_columns(db):
 async def test_v4_route_stop_logs_columns(db):
     async with db.execute("PRAGMA table_info(route_stop_logs)") as c:
         cols = {row[1] for row in await c.fetchall()}
-    assert cols == {"id", "run_id", "stop_index", "location_name", "arrived_at", "confirmed_at", "confirmed_by", "timed_out", "departed_at"}
+    assert cols == {"id", "run_id", "stop_index", "location_name", "arrived_at", "confirmed_at", "confirmed_by", "timed_out", "departed_at", "move_failed"}
+
+
+@pytest.mark.asyncio
+async def test_v7_stop_logs_move_failed_default(db):
+    await db.execute(
+        "INSERT INTO route_runs (id, stops, status, current_stop) VALUES ('run-v7', '[]', 'queued', -1)"
+    )
+    await db.execute(
+        "INSERT INTO route_stop_logs (run_id, stop_index, location_name, arrived_at, departed_at) "
+        "VALUES ('run-v7', 0, 'A', 'x', 'y')"
+    )
+    await db.commit()
+    async with db.execute("SELECT move_failed FROM route_stop_logs WHERE run_id = 'run-v7'") as c:
+        assert (await c.fetchone())[0] == 0
 
 
 @pytest.mark.asyncio

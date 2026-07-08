@@ -142,11 +142,37 @@ class RouteService:
                     result = await self._executor.execute(
                         robot_id, "move_to_location", {"name": location},
                     )
-                if not result.get("ok") and not state.cancelled:
-                    logger.error(f"Move to {location} failed: {result}")
-
                 if state.cancelled:
                     break
+
+                if not result.get("ok"):
+                    # The robot never arrived — do not wait for a confirm
+                    # at a stop it isn't at, and log the stop honestly as
+                    # move_failed instead of a fake arrival + timeout.
+                    # Strategy stays continue-to-next-stop: the next move
+                    # replans from wherever the robot actually is.
+                    logger.error(f"Move to {location} failed: {result}")
+                    failed_at = datetime.now(timezone.utc).isoformat()
+                    await self._ws.broadcast("route:move_failed", {
+                        "run_id": run_id, "robot_id": robot_id,
+                        "stop_index": i, "location": location,
+                        "error": result.get("error", "unknown"),
+                    })
+                    await self._notify_move_failed(
+                        state, i, location, result.get("error", "unknown"),
+                    )
+                    await self._write_stop_log(
+                        run_id=run_id,
+                        stop_index=i,
+                        location_name=location,
+                        arrived_at=failed_at,
+                        confirmed_at=None,
+                        confirmed_by=None,
+                        timed_out=False,
+                        departed_at=failed_at,
+                        move_failed=True,
+                    )
+                    continue
 
                 arrived_at = datetime.now(timezone.utc).isoformat()
 
@@ -256,6 +282,24 @@ class RouteService:
         except Exception as e:
             logger.error(f"Failed to send timeout notification: {e}")
 
+    async def _notify_move_failed(
+        self, state: _RunState, stop_index: int, location: str, error: str
+    ) -> None:
+        """Send notification that the robot FAILED TO REACH a stop.
+
+        Distinct wording from _notify_timeout — on-site staff must be able
+        to tell 'robot arrived but nobody confirmed' from 'robot never
+        arrived' (2026-07-07 audit: failures were reported as timeouts).
+        """
+        message = (
+            f"Route {state.run_id[:8]}... move FAILED at stop {stop_index + 1} ({location}): {error}. "
+            f"Robot: {state.robot_id} did not arrive. Skipping wait, proceeding to next stop."
+        )
+        try:
+            await self._notifier.send(message)
+        except Exception as e:
+            logger.error(f"Failed to send move-failure notification: {e}")
+
     async def _write_stop_log(
         self,
         run_id: str,
@@ -266,12 +310,13 @@ class RouteService:
         confirmed_by: str | None,
         timed_out: bool,
         departed_at: str,
+        move_failed: bool = False,
     ) -> None:
         await self._db.execute(
             "INSERT INTO route_stop_logs "
-            "(run_id, stop_index, location_name, arrived_at, confirmed_at, confirmed_by, timed_out, departed_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (run_id, stop_index, location_name, arrived_at, confirmed_at, confirmed_by, timed_out, departed_at),
+            "(run_id, stop_index, location_name, arrived_at, confirmed_at, confirmed_by, timed_out, departed_at, move_failed) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (run_id, stop_index, location_name, arrived_at, confirmed_at, confirmed_by, timed_out, departed_at, move_failed),
         )
         await self._db.commit()
 

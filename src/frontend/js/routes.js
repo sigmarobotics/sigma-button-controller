@@ -610,14 +610,14 @@ function showRunDetailModal(detail) {
             <span style="color:${STATUS_COLORS[detail.status] || 'var(--text-muted)'}">${STATUS_LABELS[detail.status] || detail.status}</span>
         </div>
         <div class="table-wrap"><table><thead><tr>
-            <th>#</th><th>位置</th><th>到達</th><th>確認</th><th>離開</th><th>超時</th>
+            <th>#</th><th>位置</th><th>到達</th><th>確認</th><th>離開</th><th>狀態</th>
         </tr></thead><tbody>${logs.length > 0 ? logs.map(l => `<tr>
             <td>${l.stop_index + 1}</td>
             <td>${l.location_name}</td>
-            <td style="font-size:0.78rem;color:var(--text-muted)">${fmtShortTime(l.arrived_at)}</td>
+            <td style="font-size:0.78rem;color:var(--text-muted)">${l.move_failed ? '--' : fmtShortTime(l.arrived_at)}</td>
             <td style="font-size:0.78rem;color:var(--text-muted)">${l.confirmed_at ? fmtShortTime(l.confirmed_at) + (l.confirmed_by ? ' (' + l.confirmed_by + ')' : '') : '--'}</td>
             <td style="font-size:0.78rem;color:var(--text-muted)">${fmtShortTime(l.departed_at)}</td>
-            <td style="color:${l.timed_out ? 'var(--warning)' : 'var(--success)'}">${l.timed_out ? '是' : '否'}</td>
+            <td style="color:${l.move_failed ? 'var(--coral)' : l.timed_out ? 'var(--warning)' : 'var(--success)'}">${l.move_failed ? '移動失敗' : l.timed_out ? '超時' : '正常'}</td>
         </tr>`).join('') : `<tr><td colspan="6" style="text-align:center;color:var(--text-muted)">尚無停靠記錄</td></tr>`}</tbody></table></div>
         <div style="margin-top:0.75rem;font-size:0.82rem;color:var(--text-muted)">
             開始: ${fmtTime(detail.started_at)} &nbsp; 結束: ${fmtTime(detail.completed_at)}

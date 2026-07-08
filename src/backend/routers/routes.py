@@ -188,7 +188,7 @@ async def get_run(run_id: str):
 
     async with db.execute(
         "SELECT stop_index, location_name, arrived_at, confirmed_at, "
-        "confirmed_by, timed_out, departed_at "
+        "confirmed_by, timed_out, departed_at, move_failed "
         "FROM route_stop_logs WHERE run_id = ? ORDER BY stop_index",
         (run_id,),
     ) as cursor:
@@ -199,7 +199,7 @@ async def get_run(run_id: str):
             "stop_index": lr[0], "location_name": lr[1],
             "arrived_at": lr[2], "confirmed_at": lr[3],
             "confirmed_by": lr[4], "timed_out": bool(lr[5]),
-            "departed_at": lr[6],
+            "departed_at": lr[6], "move_failed": bool(lr[7]),
         }
         for lr in log_rows
     ]
