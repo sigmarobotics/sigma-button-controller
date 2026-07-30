@@ -5,6 +5,9 @@ fastapi
 uvicorn[standard]
 aiosqlite
 aiomqtt
+# imported directly by notifier/wifi/settings; used to arrive transitively via
+# the toolkit's mcp dependency, which the >=0.7 pin above drops
+httpx
 pytest
 pytest-asyncio
 asyncssh
