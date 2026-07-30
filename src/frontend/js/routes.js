@@ -375,7 +375,7 @@ function openTemplateModal(existing) {
     const bodyHtml = `
         <div class="form-group"><label>名稱</label><input id="tpl-name" value="${existing ? existing.name : ''}"></div>
         <div class="form-group"><label>搬運貨架</label><select id="tpl-shelf">
-            <option value="">-- 選擇貨架 --</option>
+            <option value="">不搬運貨架 (直接前往)</option>
             ${_shelves.map(s => `<option value="${s.name}" ${existing && existing.shelf_name === s.name ? 'selected' : ''}>${s.name}</option>`).join('')}
         </select></div>
         <div class="form-group"><label>綁定機器人</label><select id="tpl-robot">
@@ -395,7 +395,6 @@ function openTemplateModal(existing) {
         const name = ol.querySelector('#tpl-name').value.trim();
         if (!name) { showToast('請輸入名稱', 'error'); return; }
         if (stops.length === 0) { showToast('請至少新增一個停靠站', 'error'); return; }
-        if (!ol.querySelector('#tpl-shelf').value) { showToast('請選擇搬運貨架', 'error'); return; }
         const data = {
             name,
             stops: stops.map(s => ({ name: s.name })),
@@ -436,7 +435,7 @@ async function renderQuickDispatch() {
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem">
             <div class="form-group"><label>搬運貨架</label><select id="qd-shelf">
-                <option value="">-- 選擇貨架 --</option>
+                <option value="">不搬運貨架 (直接前往)</option>
                 ${_shelves.map(s => `<option value="${s.name}">${s.name}</option>`).join('')}
             </select></div>
             <div class="form-group"><label>超時 (秒)</label><input id="qd-timeout" type="number" value="120" min="1"></div>
@@ -457,7 +456,6 @@ async function renderQuickDispatch() {
 
     section.querySelector('#qd-go').onclick = async () => {
         if (qdStops.length === 0) { showToast('請至少新增一個停靠站', 'error'); return; }
-        if (!section.querySelector('#qd-shelf').value) { showToast('請選擇搬運貨架', 'error'); return; }
         const data = {
             stops: qdStops.map(s => ({ name: s.name })),
             default_timeout: parseInt(section.querySelector('#qd-timeout').value) || 120,

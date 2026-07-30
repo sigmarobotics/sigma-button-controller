@@ -1,4 +1,5 @@
 data/
+logs/
 .claude/
 .superpowers/
 .sigma/
@@ -17,3 +18,4 @@ zigbee2mqtt/log/
 .playwright-mcp/
 *:Zone.Identifier
 imu_*.csv
+sigma-button-offline/

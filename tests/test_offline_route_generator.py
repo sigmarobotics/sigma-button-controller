@@ -39,6 +39,13 @@ def test_generate_contains_shelf():
     assert "return_shelf" in script
 
 
+def test_generate_without_shelf_uses_move_to_location():
+    script = _default_script(shelf_name="")
+    assert "SHELF_NAME = ''" in script
+    assert "client.move_to_location(stop_name)" in script
+    compile(script, "<test>", "exec")
+
+
 def test_generate_contains_imu_thresholds():
     script = _default_script()
     assert "GZ_MIN_PEAK = 0.2" in script

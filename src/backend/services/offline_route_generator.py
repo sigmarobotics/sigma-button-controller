@@ -114,12 +114,15 @@ def try_report(event, stop_index=None, retries=0):
 
 
 # ── Main ───────────────────────────────────────────────────────────────────────
-# NOTE: kachaka-api SDK move_shelf/return_shelf/return_home are BLOCKING calls
-# (they wait until the command completes before returning). No extra polling needed.
+# NOTE: kachaka-api SDK move_shelf/move_to_location/return_shelf/return_home are
+# BLOCKING calls (they wait until the command completes before returning).
+# No extra polling needed.
+# An empty SHELF_NAME means the operator picked no shelf — the robot then just
+# drives to each stop (move_to_location) and skips the shelf return.
 
 def main():
     print(f"[route_executor] Starting route {{RUN_ID}}", flush=True)
-    print(f"[route_executor] Shelf: {{SHELF_NAME}}, Stops: {{len(STOPS)}}", flush=True)
+    print(f"[route_executor] Shelf: {{SHELF_NAME or '(none)'}}, Stops: {{len(STOPS)}}", flush=True)
 
     # Initialize name->ID resolver (required before name-based commands)
     print("[route_executor] Initializing resolver...", flush=True)
@@ -135,11 +138,15 @@ def main():
             timeout_sec = stop.get("timeout_sec") or DEFAULT_TIMEOUT
             print(f"[route_executor] Stop {{i+1}}/{{len(STOPS)}}: {{stop_name}}", flush=True)
 
-            # Move shelf to stop (blocking — waits until arrival)
+            # Move to stop (blocking — waits until arrival)
             try_report("moving", i)
-            print(f"[route_executor] Moving shelf to {{stop_name}}...", flush=True)
-            result = client.move_shelf(SHELF_NAME, stop_name)
-            print(f"[route_executor] move_shelf returned: {{result}}", flush=True)
+            if SHELF_NAME:
+                print(f"[route_executor] Moving shelf to {{stop_name}}...", flush=True)
+                result = client.move_shelf(SHELF_NAME, stop_name)
+            else:
+                print(f"[route_executor] Moving to {{stop_name}}...", flush=True)
+                result = client.move_to_location(stop_name)
+            print(f"[route_executor] move returned: {{result}}", flush=True)
             try_report("arrived", i)
 
             # Silent arrival — settle 2s inside _arm_imu, then wait for shake
@@ -157,9 +164,10 @@ def main():
                 try_report("timeout", i)
                 time.sleep(2.0)
 
-        # Return shelf and go home (both blocking)
-        print("[route_executor] Returning shelf...", flush=True)
-        client.return_shelf(SHELF_NAME)
+        # Return shelf (shelf routes only) and go home (both blocking)
+        if SHELF_NAME:
+            print("[route_executor] Returning shelf...", flush=True)
+            client.return_shelf(SHELF_NAME)
         print("[route_executor] Going home...", flush=True)
         client.return_home()
         print(f"[route_executor] Route {{RUN_ID}} completed, reporting...", flush=True)
@@ -169,10 +177,11 @@ def main():
     except Exception as exc:
         print(f"[route_executor] ERROR: {{exc}}", flush=True)
         try_report("failed", retries=60)
-        try:
-            client.return_shelf(SHELF_NAME)
-        except Exception:
-            pass
+        if SHELF_NAME:
+            try:
+                client.return_shelf(SHELF_NAME)
+            except Exception:
+                pass
         try:
             client.return_home()
         except Exception:
