@@ -100,6 +100,12 @@ async def lifespan(app: FastAPI):
                 settings[row[0]] = row[1]
         if "route_mode" in settings:
             route_dispatcher.set_route_mode(settings["route_mode"])
+        if settings.get("offline_return_retries", "").isdigit():
+            route_dispatcher.set_return_retries(int(settings["offline_return_retries"]))
+        if "offline_reset_shelf_before_move" in settings:
+            route_dispatcher.set_reset_shelf_before_move(
+                settings["offline_reset_shelf_before_move"] == "true"
+            )
         if "telegram_config" in settings:
             cfg = _json.loads(settings["telegram_config"])
             notifier.configure(cfg.get("bot_token", ""), cfg.get("chat_id", ""))

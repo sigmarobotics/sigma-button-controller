@@ -304,6 +304,7 @@ docker compose up --build
 | GET / PUT | `/api/settings/queue` | 命令佇列開關 |
 | GET / PUT | `/api/settings/route-mode` | 路線模式（online/offline）|
 | GET / PUT | `/api/settings/pi-url` | Pi 對機器人可見的回報 URL（offline 模式用）|
+| GET / PUT | `/api/settings/offline-route` | Offline 收尾重試上限（0–10）＋ 搬運前是否先重設貨架位置 |
 | GET | `/api/logs?page=N` | 執行記錄 |
 | WS | `/ws` | 即時事件（pose、shelf、route、mqtt:state ...）|
 

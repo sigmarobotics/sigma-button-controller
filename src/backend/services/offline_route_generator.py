@@ -21,6 +21,9 @@ STOPS = json.loads({stops_json!r})
 SHELF_NAME = {shelf_name!r}
 DEFAULT_TIMEOUT = {default_timeout!r}
 PI_URL = {pi_url!r}
+RETURN_RETRIES = {return_retries!r}          # extra attempts for return_shelf / return_home
+RESET_SHELF_BEFORE_MOVE = {reset_shelf_before_move!r}
+RETRY_DELAY_SEC = 5.0
 
 # ── gRPC client (container-internal address) ───────────────────────────────────
 GRPC_ADDRESS = "100.94.1.1:26400"
@@ -113,6 +116,30 @@ def try_report(event, stop_index=None, retries=0):
     return False
 
 
+# ── Command runner with bounded retry ──────────────────────────────────────────
+def _run_command(label, fn, retries=0):
+    """Run a blocking robot command, retrying while it reports failure.
+
+    kachaka_api returns Result(success=False, error_code=N) for a command the
+    robot rejected and only raises on transport errors, so both shapes need
+    handling — a retry loop that does not inspect .success would never fire.
+    Returns True once the command succeeded, False after the last attempt.
+    """
+    attempts = 1 + retries
+    for attempt in range(1, attempts + 1):
+        try:
+            result = fn()
+            if getattr(result, "success", False):
+                return True
+            detail = f"error_code={{getattr(result, 'error_code', '?')}}"
+        except Exception as exc:
+            detail = f"raised: {{exc}}"
+        print(f"[route_executor] {{label}} failed (attempt {{attempt}}/{{attempts}}): {{detail}}", flush=True)
+        if attempt < attempts:
+            time.sleep(RETRY_DELAY_SEC)
+    return False
+
+
 # ── Main ───────────────────────────────────────────────────────────────────────
 # NOTE: kachaka-api SDK move_shelf/move_to_location/return_shelf/return_home are
 # BLOCKING calls (they wait until the command completes before returning).
@@ -133,6 +160,18 @@ def main():
     imu_thread.start()
 
     try:
+        # Optional first step: re-anchor the shelf's pose estimate before hauling
+        # it. reset_shelf_pose takes a shelf *ID* and does NOT go through the
+        # resolver (unlike move_shelf, which accepts a name), so resolve first.
+        # A failure here is not fatal — it only degrades docking accuracy.
+        if SHELF_NAME and RESET_SHELF_BEFORE_MOVE:
+            print("[route_executor] Resetting shelf pose before first move...", flush=True)
+            try:
+                shelf_id = client.resolver.resolve_shelf_id_or_name(SHELF_NAME)
+                _run_command("reset_shelf_pose", lambda: client.reset_shelf_pose(shelf_id))
+            except Exception as exc:
+                print(f"[route_executor] reset_shelf_pose skipped: {{exc}}", flush=True)
+
         for i, stop in enumerate(STOPS):
             stop_name = stop["name"]
             timeout_sec = stop.get("timeout_sec") or DEFAULT_TIMEOUT
@@ -164,14 +203,23 @@ def main():
                 try_report("timeout", i)
                 time.sleep(2.0)
 
-        # Return shelf (shelf routes only) and go home (both blocking)
+        # Return shelf (shelf routes only) and go home (both blocking), each
+        # retried up to RETURN_RETRIES times. A shelf left behind or a robot not
+        # back on its charger must not be reported as a clean completion.
+        returned = True
         if SHELF_NAME:
             print("[route_executor] Returning shelf...", flush=True)
-            client.return_shelf(SHELF_NAME)
+            returned = _run_command(
+                "return_shelf", lambda: client.return_shelf(SHELF_NAME), RETURN_RETRIES)
         print("[route_executor] Going home...", flush=True)
-        client.return_home()
-        print(f"[route_executor] Route {{RUN_ID}} completed, reporting...", flush=True)
-        try_report("completed", retries=60)  # retry up to 60 times (10s apart = ~10 min)
+        homed = _run_command("return_home", lambda: client.return_home(), RETURN_RETRIES)
+
+        if returned and homed:
+            print(f"[route_executor] Route {{RUN_ID}} completed, reporting...", flush=True)
+            try_report("completed", retries=60)  # retry up to 60 times (10s apart = ~10 min)
+        else:
+            print(f"[route_executor] Route {{RUN_ID}} finishing step failed, reporting...", flush=True)
+            try_report("failed", retries=60)
         print(f"[route_executor] Done", flush=True)
 
     except Exception as exc:
@@ -206,6 +254,8 @@ class OfflineRouteGenerator:
         shelf_name: str,
         default_timeout: int,
         pi_url: str,
+        return_retries: int = 2,
+        reset_shelf_before_move: bool = False,
     ) -> str:
         """Return a complete Python script string (route_executor.py content)."""
         stops_json = json.dumps(stops)
@@ -215,4 +265,6 @@ class OfflineRouteGenerator:
             shelf_name=shelf_name,
             default_timeout=default_timeout,
             pi_url=pi_url,
+            return_retries=int(return_retries),
+            reset_shelf_before_move=bool(reset_shelf_before_move),
         )

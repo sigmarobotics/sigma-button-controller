@@ -68,6 +68,8 @@ export const api = {
     updateRouteMode: (data) => request('PUT', '/settings/route-mode', data),
     getPiUrl: () => request('GET', '/settings/pi-url'),
     updatePiUrl: (data) => request('PUT', '/settings/pi-url', data),
+    getOfflineRouteSettings: () => request('GET', '/settings/offline-route'),
+    updateOfflineRouteSettings: (data) => request('PUT', '/settings/offline-route', data),
     testSSH: (data) => request('POST', '/routes/offline/test-ssh', data),
     getPublicKey: () => request('GET', '/routes/offline/public-key'),
 

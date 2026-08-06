@@ -47,13 +47,16 @@ class FakeGenerator:
     def __init__(self):
         self.calls = []
 
-    def generate(self, run_id, stops, shelf_name, default_timeout, pi_url):
+    def generate(self, run_id, stops, shelf_name, default_timeout, pi_url,
+                 return_retries=2, reset_shelf_before_move=False):
         self.calls.append({
             "run_id": run_id,
             "stops": stops,
             "shelf_name": shelf_name,
             "default_timeout": default_timeout,
             "pi_url": pi_url,
+            "return_retries": return_retries,
+            "reset_shelf_before_move": reset_shelf_before_move,
         })
         return "print('hello')"
 
@@ -92,6 +95,39 @@ async def setup(tmp_path):
 
     yield dispatcher, generator, deployer, route_svc, ws, db
     await disconnect()
+
+
+@pytest.mark.asyncio
+async def test_offline_dispatch_passes_settings_to_generator(setup):
+    """Operator-tuned retry limit and shelf-reset flag must reach the script."""
+    dispatcher, generator, deployer, route_svc, ws, db = setup
+    dispatcher.set_return_retries(4)
+    dispatcher.set_reset_shelf_before_move(True)
+
+    await dispatcher.dispatch(stops=[{"name": "A"}], default_timeout=60, shelf_name="shelf-1")
+
+    gen_call = generator.calls[0]
+    assert gen_call["return_retries"] == 4
+    assert gen_call["reset_shelf_before_move"] is True
+
+
+@pytest.mark.asyncio
+async def test_offline_dispatch_defaults_when_settings_untouched(setup):
+    dispatcher, generator, deployer, route_svc, ws, db = setup
+    await dispatcher.dispatch(stops=[{"name": "A"}], default_timeout=60, shelf_name="shelf-1")
+
+    gen_call = generator.calls[0]
+    assert gen_call["return_retries"] == 2
+    assert gen_call["reset_shelf_before_move"] is False
+
+
+@pytest.mark.asyncio
+async def test_set_return_retries_clamps_negative(setup):
+    dispatcher, generator, deployer, route_svc, ws, db = setup
+    dispatcher.set_return_retries(-3)
+    await dispatcher.dispatch(stops=[{"name": "A"}], default_timeout=60, shelf_name="shelf-1")
+
+    assert generator.calls[0]["return_retries"] == 0
 
 
 @pytest.mark.asyncio

@@ -226,6 +226,24 @@ async function renderSSHPanel() {
         <button id="pi-url-save" style="padding:0.35rem 0.7rem;border:1px solid var(--border-subtle);background:var(--void);cursor:pointer;font-family:var(--font-display);font-size:0.7rem;font-weight:600;letter-spacing:1px;text-transform:uppercase">儲存</button>
     </div>`;
 
+    // Offline route behaviour: finishing retries + optional shelf pose reset
+    let offlineCfg = { return_retries: 2, reset_shelf_before_move: false };
+    try { offlineCfg = await api.getOfflineRouteSettings(); } catch {}
+
+    const labelStyle = 'font-family:var(--font-display);font-size:0.7rem;font-weight:600;letter-spacing:1.5px;text-transform:uppercase;color:var(--text-secondary);white-space:nowrap';
+    html += `<div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.75rem;flex-wrap:wrap">
+        <span style="${labelStyle}">收尾重試上限</span>
+        <input id="return-retries-input" type="number" min="0" max="10" value="${offlineCfg.return_retries}"
+            title="送回貨架／返回充電座失敗時的額外重試次數（0 = 不重試）"
+            style="width:4rem;padding:0.35rem 0.5rem;border:1px solid var(--border-subtle);background:var(--void);font-family:var(--font-mono);font-size:0.8rem;color:var(--text-primary)">
+        <label style="display:flex;align-items:center;gap:0.35rem;cursor:pointer;font-size:0.8rem;color:var(--text-primary)">
+            <input id="reset-shelf-check" type="checkbox" ${offlineCfg.reset_shelf_before_move ? 'checked' : ''}
+                style="cursor:pointer">
+            搬運前先重設貨架位置
+        </label>
+        <button id="offline-cfg-save" style="padding:0.35rem 0.7rem;border:1px solid var(--border-subtle);background:var(--void);cursor:pointer;font-family:var(--font-display);font-size:0.7rem;font-weight:600;letter-spacing:1px;text-transform:uppercase">儲存</button>
+    </div>`;
+
     // SSH status
     html += '<div style="font-family:var(--font-display);font-size:0.7rem;font-weight:600;letter-spacing:1.5px;text-transform:uppercase;color:var(--text-secondary);margin-bottom:0.5rem">SSH 連線狀態</div>';
 
@@ -246,6 +264,24 @@ async function renderSSHPanel() {
         try {
             await api.updatePiUrl({ url: val });
             showToast('回報 IP 已儲存');
+        } catch (e) {
+            showToast('儲存失敗: ' + e.message, true);
+        }
+    };
+
+    // Offline route settings save handler
+    panel.querySelector('#offline-cfg-save').onclick = async () => {
+        const retries = parseInt(panel.querySelector('#return-retries-input').value, 10);
+        if (isNaN(retries) || retries < 0 || retries > 10) {
+            showToast('重試上限需為 0–10', true);
+            return;
+        }
+        try {
+            await api.updateOfflineRouteSettings({
+                return_retries: retries,
+                reset_shelf_before_move: panel.querySelector('#reset-shelf-check').checked,
+            });
+            showToast('離線路線設定已儲存');
         } catch (e) {
             showToast('儲存失敗: ' + e.message, true);
         }

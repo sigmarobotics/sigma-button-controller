@@ -15,6 +15,14 @@ class FakeRouteDispatcher:
     def __init__(self):
         self.dispatch_calls = []
         self.cancel_calls = []
+        self.return_retries = None
+        self.reset_shelf_before_move = None
+
+    def set_return_retries(self, retries):
+        self.return_retries = retries
+
+    def set_reset_shelf_before_move(self, enabled):
+        self.reset_shelf_before_move = enabled
 
     async def dispatch(self, **kwargs):
         self.dispatch_calls.append(kwargs)
@@ -65,6 +73,41 @@ async def client(tmp_path):
     async with AsyncClient(transport=transport, base_url="http://test") as c:
         yield c, db, _state
     await disconnect()
+
+
+@pytest.mark.asyncio
+async def test_offline_route_settings_defaults(client):
+    c, db, _ = client
+    resp = await c.get("/api/settings/offline-route")
+    assert resp.status_code == 200
+    assert resp.json() == {"return_retries": 2, "reset_shelf_before_move": False}
+
+
+@pytest.mark.asyncio
+async def test_offline_route_settings_update_syncs_dispatcher(client):
+    c, db, state = client
+    resp = await c.put("/api/settings/offline-route", json={
+        "return_retries": 4, "reset_shelf_before_move": True,
+    })
+    assert resp.status_code == 200
+
+    # persisted for the next restart
+    assert (await c.get("/api/settings/offline-route")).json() == {
+        "return_retries": 4, "reset_shelf_before_move": True,
+    }
+    # and applied to the live dispatcher without one
+    assert state["route_dispatcher"].return_retries == 4
+    assert state["route_dispatcher"].reset_shelf_before_move is True
+
+
+@pytest.mark.asyncio
+async def test_offline_route_settings_rejects_out_of_range(client):
+    c, db, _ = client
+    for bad in (99, -1):
+        resp = await c.put("/api/settings/offline-route", json={
+            "return_retries": bad, "reset_shelf_before_move": False,
+        })
+        assert resp.status_code == 400
 
 
 @pytest.mark.asyncio

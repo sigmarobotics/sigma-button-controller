@@ -34,6 +34,8 @@ class RouteDispatcher:
         self._deployer = None
         self._route_mode = "online"
         self._pi_url = ""
+        self._return_retries = 2
+        self._reset_shelf_before_move = False
 
     def set_route_service(self, svc: RouteService) -> None:
         self._route_service = svc
@@ -47,6 +49,14 @@ class RouteDispatcher:
 
     def set_pi_url(self, url: str) -> None:
         self._pi_url = url
+
+    def set_return_retries(self, retries: int) -> None:
+        """Extra attempts the offline script makes for return_shelf / return_home."""
+        self._return_retries = max(0, int(retries))
+
+    def set_reset_shelf_before_move(self, enabled: bool) -> None:
+        """Whether the offline script resets the shelf pose before the first move."""
+        self._reset_shelf_before_move = bool(enabled)
 
     async def dispatch(
         self,
@@ -102,6 +112,8 @@ class RouteDispatcher:
                 shelf_name=shelf_name or "",
                 default_timeout=default_timeout,
                 pi_url=self._pi_url,
+                return_retries=self._return_retries,
+                reset_shelf_before_move=self._reset_shelf_before_move,
             )
 
             deploy_result = await self._deployer.deploy(robot_ip, script, run_id)

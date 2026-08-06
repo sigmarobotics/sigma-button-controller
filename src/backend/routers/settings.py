@@ -153,6 +153,43 @@ async def update_route_mode(body: RouteModeConfig):
     return {"ok": True, "mode": body.mode}
 
 
+@router.get("/settings/offline-route")
+async def get_offline_route_settings():
+    raw = await _get_setting("offline_return_retries", "2")
+    return {
+        "return_retries": int(raw) if raw.isdigit() else 2,
+        "reset_shelf_before_move":
+            (await _get_setting("offline_reset_shelf_before_move", "false")) == "true",
+    }
+
+
+class OfflineRouteConfig(BaseModel):
+    return_retries: int
+    reset_shelf_before_move: bool
+
+
+@router.put("/settings/offline-route")
+async def update_offline_route_settings(body: OfflineRouteConfig):
+    # Capped: each retry blocks the robot for a full command timeout, so an
+    # unbounded value would strand it instead of surfacing the failure.
+    if not 0 <= body.return_retries <= 10:
+        raise HTTPException(400, "return_retries must be between 0 and 10")
+    await _set_setting("offline_return_retries", str(body.return_retries))
+    await _set_setting(
+        "offline_reset_shelf_before_move",
+        "true" if body.reset_shelf_before_move else "false",
+    )
+    dispatcher = _state.get("route_dispatcher")
+    if dispatcher:
+        dispatcher.set_return_retries(body.return_retries)
+        dispatcher.set_reset_shelf_before_move(body.reset_shelf_before_move)
+    return {
+        "ok": True,
+        "return_retries": body.return_retries,
+        "reset_shelf_before_move": body.reset_shelf_before_move,
+    }
+
+
 @router.get("/settings/pi-url")
 async def get_pi_url():
     return {"url": await _get_setting("pi_url")}
