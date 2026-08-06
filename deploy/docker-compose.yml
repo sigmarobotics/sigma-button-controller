@@ -36,7 +36,7 @@ services:
     logging: *default-logging
 
   app:
-    image: ghcr.io/sigma-snaken/sigma-button-controller:latest
+    image: ghcr.io/sigmarobotics/sigma-button-controller:latest
     ports:
       - "8500:8000"
     volumes:
