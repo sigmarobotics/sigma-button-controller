@@ -12,19 +12,50 @@ if ! command -v docker &> /dev/null; then
     exit 0
 fi
 
-# ── Docker network: restrict to 10.255.255.0/24 to avoid LAN conflicts ──
+# ── Docker network (restrict to 10.255.255.0/24 to avoid LAN conflicts) + log rotation ──
+# Rotation matters because sites power-cycle the Pi by pulling the plug: that
+# leaves NUL holes in the json log, and docker's reader stops at the first one,
+# hiding every later entry. Bounded files keep one holed file from swallowing
+# months of history.
 DAEMON_JSON=/etc/docker/daemon.json
-if [ ! -f "$DAEMON_JSON" ] || ! grep -q default-address-pools "$DAEMON_JSON"; then
-    echo "Configuring Docker subnet (10.255.255.0/24)..."
+if [ ! -f "$DAEMON_JSON" ] || ! grep -q default-address-pools "$DAEMON_JSON" \
+   || ! grep -q max-size "$DAEMON_JSON"; then
+    echo "Configuring Docker subnet (10.255.255.0/24) + log rotation..."
     sudo tee "$DAEMON_JSON" > /dev/null << 'JSON'
 {
   "default-address-pools": [
     { "base": "10.255.255.0/24", "size": 28 }
-  ]
+  ],
+  "log-driver": "json-file",
+  "log-opts": {
+    "max-size": "10m",
+    "max-file": "5"
+  }
 }
 JSON
     sudo systemctl restart docker
 fi
+
+# ── Persistent journal ──
+# RPi OS ships /usr/lib/systemd/journald.conf.d/40-rpi-volatile-storage.conf with
+# Storage=volatile, so every system log dies on reboot — exactly when a power cut
+# needs investigating. The drop-in must sort after 40- to win, and journald needs
+# an explicit flush to move off /run.
+JOURNAL_DROPIN=/etc/systemd/journald.conf.d/99-sigma-persistent.conf
+if [ ! -f "$JOURNAL_DROPIN" ]; then
+    echo "Enabling persistent journal..."
+    sudo mkdir -p /etc/systemd/journald.conf.d
+    sudo tee "$JOURNAL_DROPIN" > /dev/null << 'CONF'
+[Journal]
+Storage=persistent
+SystemMaxUse=200M
+CONF
+    sudo systemctl restart systemd-journald
+    sudo journalctl --flush
+fi
+
+# ── dlogs: read a container log past NUL holes that docker's reader chokes on ──
+sudo install -m 755 "$(dirname "$0")/dlogs" /usr/local/bin/dlogs
 
 # ── SSH key for offline route deployment ──
 if [ ! -f "$HOME/.ssh/id_rsa" ]; then

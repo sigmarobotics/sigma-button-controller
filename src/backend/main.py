@@ -20,7 +20,7 @@ from services.route_dispatcher import RouteDispatcher
 from services.route_service import RouteService
 from services.offline_route_generator import OfflineRouteGenerator
 from services.offline_deployer import OfflineDeployer
-from utils.logger import get_logger
+from utils.logger import get_logger, setup_file_logging
 
 logger = get_logger("main")
 
@@ -55,6 +55,10 @@ async def _pose_broadcast_loop(robot_manager: RobotManager, ws_manager: WSManage
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    log_path = setup_file_logging()
+    if log_path:
+        logger.info(f"Plain-text log mirror active: {log_path}")
+
     db_path = os.environ.get("DB_PATH", "data/app.db")
     os.makedirs(os.path.dirname(db_path) if os.path.dirname(db_path) else "data", exist_ok=True)
     await connect(db_path)

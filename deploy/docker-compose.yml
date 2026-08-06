@@ -1,3 +1,15 @@
+# Sites power-cycle the Pi by pulling the plug, which leaves NUL holes in files
+# on the SD card. Docker's json-file reader aborts at the first unparseable
+# line, so one hole hides every later entry. Rotation caps how much a single
+# corrupt file can swallow; the app additionally mirrors to ./logs/app.log,
+# where a NUL hole only costs the corrupt lines themselves. Read a holed
+# container log with `sudo dlogs <container>` (installed by setup.sh).
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   mosquitto:
     image: eclipse-mosquitto:2
@@ -6,6 +18,7 @@ services:
     volumes:
       - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf
     restart: unless-stopped
+    logging: *default-logging
 
   zigbee2mqtt:
     image: koenkk/zigbee2mqtt
@@ -20,6 +33,7 @@ services:
     depends_on:
       - mosquitto
     restart: unless-stopped
+    logging: *default-logging
 
   app:
     image: ghcr.io/sigma-snaken/sigma-button-controller:latest
@@ -27,6 +41,7 @@ services:
       - "8500:8000"
     volumes:
       - ./data:/app/data
+      - ./logs:/app/logs
       - ${HOME}/.ssh:/root/.ssh:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -38,3 +53,4 @@ services:
     depends_on:
       - mosquitto
     restart: unless-stopped
+    logging: *default-logging
