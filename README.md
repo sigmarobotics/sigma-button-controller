@@ -1,5 +1,9 @@
 # Sigma Button Controller
 
+> **已停止維護**：本專案自 2026-12-30 起封存，不再更新或修正問題。程式碼與既有映像檔保留供參考。
+>
+> **No longer maintained:** archived on 2026-12-30. The code and existing images remain available for reference.
+
 [![Build & Push](https://github.com/Sigma-Snaken/sigma-button-controller/actions/workflows/build.yml/badge.svg)](https://github.com/Sigma-Snaken/sigma-button-controller/actions/workflows/build.yml)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
